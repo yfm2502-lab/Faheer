@@ -1050,6 +1050,9 @@
           <button type="button" onclick="printPreliminaryQuote()" class="btn-orange px-4 py-2 rounded-xl text-xs font-extrabold shadow">
             🖨️ حفظ PDF / طباعة العرض
           </button>
+          <button type="button" onclick="sharePdf('quotePrintableContent', 'عرض-خيرات-الفاخر', this)" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold transition">
+            📎 مشاركة PDF
+          </button>
           <a id="quoteClientWhatsAppBtn" href="#" target="_blank" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
             📲 إرسال العرض لواتساب العميل
           </a>
@@ -1074,6 +1077,9 @@
           <button type="button" onclick="printVisitReportPDF()" class="btn-primary px-4 py-2 rounded-xl text-xs font-extrabold shadow">
             🖨️ حفظ كملف PDF / طباعة
           </button>
+          <button type="button" onclick="sharePdf('visitReportPrintableContent', 'تقرير-زيارة-خيرات-الفاخر', this)" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold transition">
+            📎 مشاركة PDF
+          </button>
           <a id="reportAdminWhatsAppBtn" href="#" target="_blank" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
             📲 إرسال كرسالة واتساب
           </a>
@@ -1087,6 +1093,92 @@
       <div id="visitReportPrintableContent" class="space-y-5 text-slate-800"></div>
     </div>
   </div>
+
+  <!-- ==================== PDF SHARE ==================== -->
+  <script>
+    (function () {
+      let ready = null; // { key, file } waiting for a second tap
+      function load(src) {
+        return new Promise((ok, fail) => {
+          if (document.querySelector('script[src="' + src + '"]')) return ok();
+          const s = document.createElement('script');
+          s.src = src; s.onload = ok;
+          s.onerror = () => { s.remove(); fail(new Error('load ' + src)); };
+          document.head.appendChild(s);
+        });
+      }
+      async function makePdf(el, name) {
+        await load('https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js');
+        await load('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+        const holder = document.createElement('div');
+        holder.style.cssText = 'position:fixed;top:0;left:0;width:794px;z-index:-1;pointer-events:none';
+        const page = document.createElement('div');
+        page.setAttribute('dir', 'rtl');
+        page.style.cssText = 'width:794px;padding:32px;background:#fff';
+        page.appendChild(el.cloneNode(true));
+        page.querySelectorAll('div,p,span').forEach(n => { if (/^\s*(المرجع|التاريخ)/.test(n.textContent)) n.style.whiteSpace = 'nowrap'; });
+        holder.appendChild(page);
+        document.body.appendChild(holder);
+        try {
+          const canvas = await htmlToImage.toCanvas(page, { pixelRatio: 2, backgroundColor: '#ffffff' });
+          const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+          const w = 210, pageH = 297;
+          let h = canvas.height * w / canvas.width, x = 0, pw = w;
+          if (h > pageH && h <= pageH * 1.15) { pw = w * pageH / h; x = (w - pw) / 2; h = pageH; }
+          const img = canvas.toDataURL('image/jpeg', 0.92);
+          for (let done = 0; done < h - 1; done += pageH) {
+            if (done) pdf.addPage();
+            pdf.addImage(img, 'JPEG', x, -done, pw, h);
+          }
+          return new File([pdf.output('blob')], name + '.pdf', { type: 'application/pdf' });
+        } finally {
+          holder.remove();
+        }
+      }
+      function download(file) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file); a.download = file.name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        window.showToast('تم تنزيل ملف PDF، أرفقه بمحادثة الواتساب', 'success');
+      }
+      window.sharePdf = async function (contentId, baseName, btn) {
+        const el = document.getElementById(contentId);
+        const key = contentId + '|' + el.textContent;
+        const label = btn.dataset.label || (btn.dataset.label = btn.innerHTML);
+        btn.disabled = true;
+        try {
+          let file = ready && ready.key === key ? ready.file : null;
+          if (!file) {
+            btn.textContent = 'جاري تجهيز الملف...';
+            file = await makePdf(el, baseName);
+          }
+          ready = null;
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({ files: [file] });
+            } catch (err) {
+              if (err.name === 'NotAllowedError') {
+                ready = { key, file };
+                btn.innerHTML = '✅ الملف جاهز، اضغط للمشاركة';
+                return;
+              }
+              if (err.name !== 'AbortError') download(file);
+            }
+          } else {
+            download(file);
+          }
+          btn.innerHTML = label;
+        } catch (err) {
+          console.error('PDF share error:', err);
+          btn.innerHTML = label;
+          window.showToast('تعذر تجهيز ملف PDF، تأكد من الإنترنت', 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    })();
+  </script>
 
   <!-- ==================== PWA MANIFEST SETUP WITH OFFICIAL ICON ==================== -->
   <script>
